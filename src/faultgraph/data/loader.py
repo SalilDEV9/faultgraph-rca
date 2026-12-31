@@ -72,6 +72,35 @@ def load_case(case_dir: Path) -> tuple[CaseData, CaseLabel]:
     return data, label
 
 
+def prepare_rcaeval(case: CaseData, prefix: str) -> CaseData:
+    """Apply RCAEval main.py (9ed6454) data preparation:
+    - 600s on each side of injection
+    - drop latency-50 columns
+    - for Train Ticket (re2tt_), keep only ts- services
+    - forward-fill gaps, then fill remaining NaNs with 0
+    """
+    mask = ((case.time >= case.inject_time - 600) & (case.time <= case.inject_time + 600)).to_numpy()
+    time_sub = case.time.loc[mask].reset_index(drop=True)
+
+    services = [
+        s for s in case.services
+        if not (prefix == "re2tt_" and not s.startswith("ts-"))
+    ]
+    metrics_by_service: dict[str, pd.DataFrame] = {}
+    for svc in services:
+        df = case.metrics_by_service[svc].loc[mask].reset_index(drop=True)
+        keep_cols = [c for c in df.columns if c != "latency-50"]
+        df = df[keep_cols].ffill().fillna(0.0)
+        metrics_by_service[svc] = df
+
+    return CaseData(
+        time=time_sub,
+        inject_time=case.inject_time,
+        services=services,
+        metrics_by_service=metrics_by_service,
+    )
+
+
 def load_all_cases(data_dir: Path, prefix: str = "re2ob_") -> list[tuple[CaseData, CaseLabel]]:
     """Load all cases matching `prefix` sorted by case_id."""
     case_dirs = sorted(p for p in data_dir.iterdir() if p.is_dir() and p.name.startswith(prefix))

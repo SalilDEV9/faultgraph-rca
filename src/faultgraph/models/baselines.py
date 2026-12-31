@@ -62,11 +62,12 @@ def baro_official(case: CaseData) -> list[str]:
     Ranks each service by its highest-ranked metric in robust_scorer's output;
     services with no ranked metric are placed last.
     """
-    df = pd.DataFrame({"time": case.time.to_numpy()})
+    cols: dict[str, np.ndarray] = {"time": case.time.to_numpy()}
     for svc in case.services:
         svc_df = case.metrics_by_service[svc]
         for col in svc_df.columns:
-            df[f"{svc}_{col}"] = svc_df[col].to_numpy()
+            cols[f"{svc}_{col}"] = svc_df[col].to_numpy()
+    df = pd.DataFrame(cols)
 
     res = robust_scorer(df, inject_time=case.inject_time)
     ranked_services: list[str] = []
