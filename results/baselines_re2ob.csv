@@ -1,0 +1,15 @@
+method,scope,n,AC@1,AC@3,Avg@5,MRR
+random,overall,450,0.0933,0.2578,0.2627,0.2723
+random,fault:cpu,75,0.1600,0.3200,0.3253,0.3293
+random,fault:delay,75,0.0933,0.2400,0.2480,0.2636
+random,fault:disk,75,0.0533,0.2133,0.2133,0.2343
+random,fault:loss,75,0.0667,0.2533,0.2507,0.2551
+random,fault:mem,75,0.1067,0.2400,0.2560,0.2744
+random,fault:socket,75,0.0800,0.2800,0.2827,0.2773
+n_sigma,overall,90,0.2000,0.8889,0.7289,0.5276
+n_sigma,fault:cpu,15,0.0667,0.9333,0.7467,0.4833
+n_sigma,fault:delay,15,0.0667,0.6667,0.4933,0.3522
+n_sigma,fault:disk,15,0.6667,1.0000,0.9067,0.8111
+n_sigma,fault:loss,15,0.1333,0.8000,0.7067,0.4911
+n_sigma,fault:mem,15,0.2000,0.9333,0.7200,0.5056
+n_sigma,fault:socket,15,0.0667,1.0000,0.8000,0.5222
