@@ -28,9 +28,9 @@ class CaseData:
 
 
 def parse_case_label(case_dir: Path) -> CaseLabel:
-    """Parse re2ob_<service>_<fault>_<rep> into a CaseLabel."""
+    """Parse re2<sys>_<service>_<fault>_<rep> into a CaseLabel."""
     parts = case_dir.name.split("_")
-    if len(parts) != 4 or parts[0] != "re2ob":
+    if len(parts) != 4 or not parts[0].startswith("re2"):
         raise ValueError(f"Unexpected case directory name: {case_dir.name}")
     return CaseLabel(
         case_id=case_dir.name,
@@ -72,7 +72,7 @@ def load_case(case_dir: Path) -> tuple[CaseData, CaseLabel]:
     return data, label
 
 
-def load_all_cases(data_dir: Path) -> list[tuple[CaseData, CaseLabel]]:
-    """Load all re2ob_* cases sorted by case_id."""
-    case_dirs = sorted(p for p in data_dir.iterdir() if p.is_dir() and p.name.startswith("re2ob_"))
+def load_all_cases(data_dir: Path, prefix: str = "re2ob_") -> list[tuple[CaseData, CaseLabel]]:
+    """Load all cases matching `prefix` sorted by case_id."""
+    case_dirs = sorted(p for p in data_dir.iterdir() if p.is_dir() and p.name.startswith(prefix))
     return [load_case(p) for p in case_dirs]

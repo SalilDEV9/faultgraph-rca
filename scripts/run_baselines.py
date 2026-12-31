@@ -50,12 +50,13 @@ def bootstrap_ac1_ci(
     return float(lo), float(hi)
 
 
-def main() -> None:
+def run_system(prefix: str, out_name: str) -> None:
     data_dir = Path("data")
     results_dir = Path("results")
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    cases = load_all_cases(data_dir)
+    cases = load_all_cases(data_dir, prefix=prefix)
+    print(f"\n=== {prefix} ===")
     print(f"Loaded {len(cases)} cases; services per case = {len(cases[0][0].services)}")
 
     type_floors, fallback_types = compute_type_iqr_floors([d for d, _ in cases])
@@ -121,13 +122,20 @@ def main() -> None:
             )
 
     summary_df = pd.DataFrame(summary_rows)
-    out_csv = results_dir / "baselines_re2ob.csv"
+    out_csv = results_dir / out_name
     summary_df.to_csv(out_csv, index=False, float_format="%.4f")
 
-    print("\n=== Baseline Results (RE2-OB, overall) ===")
     overall_df = summary_df[summary_df["scope"] == "overall"]
     print(overall_df.to_string(index=False, float_format=lambda x: f"{x:.4f}"))
-    print(f"\nSaved full summary (overall + per-fault) to {out_csv}")
+    print(f"Saved summary to {out_csv}")
+
+
+def main() -> None:
+    for prefix, out_name in [
+        ("re2ss_", "baselines_re2ss.csv"),
+        ("re2tt_", "baselines_re2tt.csv"),
+    ]:
+        run_system(prefix, out_name)
 
 
 if __name__ == "__main__":
