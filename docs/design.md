@@ -21,3 +21,14 @@
 - `n_sigma_unitfloor`: `scale = 1.0` when pre-injection `IQR == 0`, otherwise `IQR` (our own unit-floor variant, not official BARO).
 - `baro_official`: official `robust_scorer` from `phamquiluan/baro` (pinned at commit `e35f4ec`, MIT License), with `frontend-external` dropped and each service ranked by its highest-ranked metric.
 - `n_sigma_typefloor`: `scale = max(IQR, floor[metric_type])`, where `floor[metric_type]` is the median of nonzero pre-injection IQRs of that metric type across all cases (also evaluated at `x0.1` and `x10`). If a metric type has no nonzero pre-injection IQR in any case (e.g., `error`), it falls back to `1.0`.
+
+## Frozen protocol (before downloading Sock Shop and Train Ticket)
+
+- **Methods**:
+  - `random` (5 seeds: `0..4`)
+  - `n_sigma_eps`: `scale = max(IQR, 1e-6)`
+  - `n_sigma_unitfloor`: `scale = 1.0` when pre-injection `IQR == 0`, otherwise `IQR`
+  - `baro_official`: `baro.root_cause_analysis.robust_scorer` (`phamquiluan/baro @ e35f4ec`, MIT License), ranking each service by its highest-ranked metric (unranked services placed last)
+  - `n_sigma_typefloor` (primary, `x1`), plus sensitivity runs at `x0.1` (`n_sigma_typefloor_x0.1`) and `x10` (`n_sigma_typefloor_x10`)
+- **Type floor rule**: For each system, `floor[metric_type]` is the median of nonzero pre-injection IQRs of that metric type across all cases in that system. If a metric type has no nonzero pre-injection IQR in any case (e.g., `error`), use `1.0` as the fallback floor.
+- **Metrics & uncertainty**: `AC@1`, `AC@3`, `Avg@5`, and `MRR`, overall and per fault type, with 95% bootstrap confidence intervals for `AC@1` computed by resampling the `(service, fault)` groups (`n_boot = 2000`, `seed = 42`).
