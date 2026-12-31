@@ -32,3 +32,15 @@
   - `n_sigma_typefloor` (primary, `x1`), plus sensitivity runs at `x0.1` (`n_sigma_typefloor_x0.1`) and `x10` (`n_sigma_typefloor_x10`)
 - **Type floor rule**: For each system, `floor[metric_type]` is the median of nonzero pre-injection IQRs of that metric type across all cases in that system. If a metric type has no nonzero pre-injection IQR in any case (e.g., `error`), use `1.0` as the fallback floor.
 - **Metrics & uncertainty**: `AC@1`, `AC@3`, `Avg@5`, and `MRR`, overall and per fault type, with 95% bootstrap confidence intervals for `AC@1` computed by resampling the `(service, fault)` groups (`n_boot = 2000`, `seed = 42`).
+
+## Learned models protocol (Online Boutique, frozen protocol)
+
+- **Features**: Per-service summary over post-injection type-floor-scaled deviations `|x - median| / max(IQR, floor[metric_type])` (pre-injection median/IQR per case; `floor[metric_type]` computed from pre-injection data in **training folds only**, with `1.0` fallback for `error`). For each of the 8 metric types: `max`, `mean`, `std`, plus a binary `missing` flag (`32` features per service; `24` in the `no_missing_flags` ablation).
+- **Models** (all with shared weights across services, no service IDs, 2 hidden layers of width 32):
+  - `MLP`: per-service MLP
+  - `MLP+mean`: MLP with system-wide mean of service embeddings concatenated
+  - `GCN`: 2-layer GCN (`H' = σ(D̃^{-1/2} Ã D̃^{-1/2} H W)`)
+  - `GAT`: 2-layer GAT with attention over neighbours
+- **Splits & training**: 5 folds grouped by `(service, fault)` (30 groups, 6 per fold, balanced by fault type), 5 seeds (`0..4`). Hyperparameters chosen inside training folds only.
+- **Graph**: One undirected graph per fold built from pre-injection spans (`time < inject_time`) of training cases only: `parentSpanID -> spanID` edges, client calls from `operationName` (`AdService/`, `CartService/`, `ShippingService/`), `frontendservice` mapped to `frontend`, plus `cartservice - redis` added by hand (labeled).
+- **Ablations**: `no_edges` (identity/self-loops only), `random_degree_graph` (random graph with same node degrees), and `no_missing_flags`.
