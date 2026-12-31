@@ -7,7 +7,13 @@ import pandas as pd
 
 from faultgraph.data.loader import CaseData, load_case
 from faultgraph.metrics import ac_at_k, avg_at_5, compute_metrics, mrr, rank_of_true_service
-from faultgraph.models.baselines import n_sigma_scorer, random_ranking
+from faultgraph.models.baselines import (
+    baro_robust,
+    compute_type_iqr_floors,
+    n_sigma_eps,
+    n_sigma_typefloor,
+    random_ranking,
+)
 
 
 def _make_synthetic_case(tmp_path: Path) -> Path:
@@ -50,9 +56,58 @@ def test_n_sigma_scorer_ranks_faulted_service_first(tmp_path: Path) -> None:
     case_dir = _make_synthetic_case(tmp_path)
     data, label = load_case(case_dir)
 
-    ranked = n_sigma_scorer(data)
+    ranked = n_sigma_eps(data)
     assert ranked[0] == label.service
     assert set(ranked) == {"svcA", "svcB", "svcC"}
+
+
+def test_constant_metric_tiny_step_does_not_outrank_real_fault(tmp_path: Path) -> None:
+    case_dir = tmp_path / "re2ob_svcB_cpu_1"
+    case_dir.mkdir(parents=True)
+    (case_dir / "inject_time.txt").write_text("100\n", encoding="utf-8")
+
+    times = np.arange(90, 110)
+    # svcA has constant pre-injection cpu=5.0 and a tiny 0.01 step after injection.
+    # svcB has normal pre-injection cpu oscillating around 10.0 (IQR ~ 1.0) and jumps to 50.0.
+    df = pd.DataFrame(
+        {
+            "time": times,
+            "svcA_cpu": np.concatenate([np.full(10, 5.0), np.full(10, 5.01)]),
+            "svcB_cpu": np.concatenate([np.tile([9.5, 10.5], 5), np.full(10, 50.0)]),
+        }
+    )
+    df.to_parquet(case_dir / "metrics.parquet", index=False)
+    data, label = load_case(case_dir)
+
+    # n_sigma_eps is fooled by the 1e-6 floor (0.01 / 1e-6 = 10000 > 40)
+    assert n_sigma_eps(data)[0] == "svcA"
+    # baro_robust (iqr=1.0) and n_sigma_typefloor (iqr=1.0) both rank the real fault first
+    assert baro_robust(data)[0] == label.service
+    floors, fallback_types = compute_type_iqr_floors([data])
+    assert fallback_types == []
+    assert n_sigma_typefloor(data, floors)[0] == label.service
+
+
+def test_typefloor_fallback_when_all_iqr_zero(tmp_path: Path) -> None:
+    case_dir = tmp_path / "re2ob_svcB_loss_1"
+    case_dir.mkdir(parents=True)
+    (case_dir / "inject_time.txt").write_text("100\n", encoding="utf-8")
+
+    times = np.arange(90, 110)
+    df = pd.DataFrame(
+        {
+            "time": times,
+            "svcA_error": np.zeros(len(times)),
+            "svcB_error": np.concatenate([np.zeros(10), np.full(10, 5.0)]),
+        }
+    )
+    df.to_parquet(case_dir / "metrics.parquet", index=False)
+    data, label = load_case(case_dir)
+
+    floors, fallback_types = compute_type_iqr_floors([data])
+    assert fallback_types == ["error"]
+    assert floors["error"] == 1.0
+    assert n_sigma_typefloor(data, floors)[0] == label.service
 
 
 def test_random_ranking_returns_all_services(tmp_path: Path) -> None:

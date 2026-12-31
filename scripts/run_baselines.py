@@ -6,14 +6,16 @@ import pandas as pd
 
 from faultgraph.data.loader import load_all_cases
 from faultgraph.metrics import compute_metrics, rank_of_true_service
-from faultgraph.models.baselines import n_sigma_scorer, random_ranking
+from faultgraph.models.baselines import (
+    baro_robust,
+    compute_type_iqr_floors,
+    n_sigma_eps,
+    n_sigma_typefloor,
+    random_ranking,
+)
 
 
-def evaluate_method(
-    cases: list,
-    scorer_fn,
-    method_name: str,
-) -> list[dict]:
+def evaluate_method(cases: list, scorer_fn, method_name: str) -> list[dict]:
     records = []
     for data, label in cases:
         ranked = scorer_fn(data)
@@ -31,17 +33,6 @@ def evaluate_method(
     return records
 
 
-def summarize(df: pd.DataFrame) -> pd.DataFrame:
-    rows = []
-    for method, mdf in df.groupby("method", sort=False):
-        overall = compute_metrics(mdf["rank"].tolist())
-        rows.append({"method": method, "scope": "overall", "n": len(mdf), **overall})
-        for fault, fdf in sorted(mdf.groupby("fault")):
-            fmetrics = compute_metrics(fdf["rank"].tolist())
-            rows.append({"method": method, "scope": f"fault:{fault}", "n": len(fdf), **fmetrics})
-    return pd.DataFrame(rows)
-
-
 def main() -> None:
     data_dir = Path("data")
     results_dir = Path("results")
@@ -50,19 +41,24 @@ def main() -> None:
     cases = load_all_cases(data_dir)
     print(f"Loaded {len(cases)} cases; services per case = {len(cases[0][0].services)}")
 
+    type_floors, fallback_types = compute_type_iqr_floors([d for d, _ in cases])
+    print("Type IQR floors:", {k: round(v, 4) for k, v in sorted(type_floors.items())})
+    print("Metric types using 1.0 fallback:", fallback_types)
+
     all_records = []
-    # Random baseline (5 seeds)
     for seed in range(5):
         rng = np.random.default_rng(seed)
         all_records.extend(
             evaluate_method(cases, lambda d, r=rng: random_ranking(d, r), f"random_seed{seed}")
         )
 
-    # N-sigma baseline
-    all_records.extend(evaluate_method(cases, n_sigma_scorer, "n_sigma"))
+    all_records.extend(evaluate_method(cases, n_sigma_eps, "n_sigma_eps"))
+    all_records.extend(evaluate_method(cases, baro_robust, "baro_robust"))
+    all_records.extend(
+        evaluate_method(cases, lambda d: n_sigma_typefloor(d, type_floors), "n_sigma_typefloor")
+    )
 
     raw_df = pd.DataFrame(all_records)
-    # Collapse random seeds into a single 'random' row for summary
     raw_df["method_group"] = raw_df["method"].where(
         ~raw_df["method"].str.startswith("random_"), "random"
     )

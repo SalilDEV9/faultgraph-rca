@@ -14,3 +14,9 @@
   - `parentSpanID` is present; joining `parentSpanID` to `spanID` resolves `368022 / 391997` spans (`93.8839%`).
   - Only 7 services appear in `serviceName`: `checkoutservice`, `currencyservice`, `emailservice`, `frontendservice`, `paymentservice`, `productcatalogservice`, `recommendationservice` (`frontendservice` maps to `frontend`).
   - `adservice`, `cartservice`, `shippingservice`, and `redis` have no spans of their own, though client-side `operationName` values show calls to `hipstershop.AdService/GetAds`, `hipstershop.CartService/{AddItem,EmptyCart,GetCart}`, and `hipstershop.ShippingService/{GetQuote,ShipOrder}` (`redis` has no matches).
+
+### Baseline scaling rules (decided before seeing `n_sigma_typefloor` scores)
+
+- `n_sigma_eps`: `scale = max(IQR, 1e-6)` (kept for comparison; suffers from blow-up when pre-injection `IQR == 0`).
+- `baro_robust`: BARO's `RobustScorer` (`phamquiluan/baro`, `baro/root_cause_analysis.py`), which sets `iqr = 1.0` when pre-injection `IQR == 0`.
+- `n_sigma_typefloor`: `scale = max(IQR, floor[metric_type])`, where `floor[metric_type]` is the median of nonzero pre-injection IQRs of that metric type across all cases. If a metric type has no nonzero pre-injection IQR in any case (e.g., `error`), it falls back to `1.0`.
