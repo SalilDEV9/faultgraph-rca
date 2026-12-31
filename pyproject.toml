@@ -12,6 +12,7 @@ dependencies = [
     "pandas",
     "pyarrow",
     "scikit-learn",
+    "torch",
     "fse-baro @ git+https://github.com/phamquiluan/baro.git@e35f4ec",
 ]
 
