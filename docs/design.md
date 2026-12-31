@@ -18,5 +18,6 @@
 ### Baseline scaling rules (decided before seeing `n_sigma_typefloor` scores)
 
 - `n_sigma_eps`: `scale = max(IQR, 1e-6)` (kept for comparison; suffers from blow-up when pre-injection `IQR == 0`).
-- `baro_robust`: BARO's `RobustScorer` (`phamquiluan/baro`, `baro/root_cause_analysis.py`), which sets `iqr = 1.0` when pre-injection `IQR == 0`.
-- `n_sigma_typefloor`: `scale = max(IQR, floor[metric_type])`, where `floor[metric_type]` is the median of nonzero pre-injection IQRs of that metric type across all cases. If a metric type has no nonzero pre-injection IQR in any case (e.g., `error`), it falls back to `1.0`.
+- `n_sigma_unitfloor`: `scale = 1.0` when pre-injection `IQR == 0`, otherwise `IQR` (our own unit-floor variant, not official BARO).
+- `baro_official`: official `robust_scorer` from `phamquiluan/baro` (pinned at commit `e35f4ec`, MIT License), with `frontend-external` dropped and each service ranked by its highest-ranked metric.
+- `n_sigma_typefloor`: `scale = max(IQR, floor[metric_type])`, where `floor[metric_type]` is the median of nonzero pre-injection IQRs of that metric type across all cases (also evaluated at `x0.1` and `x10`). If a metric type has no nonzero pre-injection IQR in any case (e.g., `error`), it falls back to `1.0`.

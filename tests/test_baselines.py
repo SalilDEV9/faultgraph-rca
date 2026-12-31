@@ -8,10 +8,11 @@ import pandas as pd
 from faultgraph.data.loader import CaseData, load_case
 from faultgraph.metrics import ac_at_k, avg_at_5, compute_metrics, mrr, rank_of_true_service
 from faultgraph.models.baselines import (
-    baro_robust,
+    baro_official,
     compute_type_iqr_floors,
     n_sigma_eps,
     n_sigma_typefloor,
+    n_sigma_unitfloor,
     random_ranking,
 )
 
@@ -81,8 +82,8 @@ def test_constant_metric_tiny_step_does_not_outrank_real_fault(tmp_path: Path) -
 
     # n_sigma_eps is fooled by the 1e-6 floor (0.01 / 1e-6 = 10000 > 40)
     assert n_sigma_eps(data)[0] == "svcA"
-    # baro_robust (iqr=1.0) and n_sigma_typefloor (iqr=1.0) both rank the real fault first
-    assert baro_robust(data)[0] == label.service
+    # n_sigma_unitfloor (iqr=1.0) and n_sigma_typefloor both rank the real fault first
+    assert n_sigma_unitfloor(data)[0] == label.service
     floors, fallback_types = compute_type_iqr_floors([data])
     assert fallback_types == []
     assert n_sigma_typefloor(data, floors)[0] == label.service

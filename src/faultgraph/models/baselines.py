@@ -1,6 +1,8 @@
 """Metric-only baseline scorers for root-cause localisation."""
 
 import numpy as np
+import pandas as pd
+from baro.root_cause_analysis import robust_scorer
 from faultgraph.data.loader import CaseData
 
 
@@ -38,12 +40,8 @@ def n_sigma_eps(case: CaseData, iqr_floor: float = 1e-6) -> list[str]:
 n_sigma_scorer = n_sigma_eps
 
 
-def baro_robust(case: CaseData) -> list[str]:
-    """BARO's RobustScorer (phamquiluan/baro: baro/root_cause_analysis.py).
-
-    When pre-injection IQR == 0, RobustScorer sets iqr = 1.0 (matching
-    sklearn.preprocessing.RobustScaler).
-    """
+def n_sigma_unitfloor(case: CaseData) -> list[str]:
+    """Rank services by largest post-injection |x - median| / scale, with scale=1.0 when IQR==0."""
     pre_mask, post_mask = _pre_post_split(case)
     scores: dict[str, float] = {}
     for svc in case.services:
@@ -56,6 +54,36 @@ def baro_robust(case: CaseData) -> list[str]:
         max_dev = float(np.nanmax(z_post)) if z_post.size > 0 else 0.0
         scores[svc] = max_dev if np.isfinite(max_dev) else 0.0
     return sorted(case.services, key=lambda s: (-scores[s], s))
+
+
+def baro_official(case: CaseData) -> list[str]:
+    """Official BARO robust_scorer (phamquiluan/baro @ e35f4ec, MIT License).
+
+    Ranks each service by its highest-ranked metric in robust_scorer's output;
+    services with no ranked metric are placed last.
+    """
+    df = pd.DataFrame({"time": case.time.to_numpy()})
+    for svc in case.services:
+        svc_df = case.metrics_by_service[svc]
+        for col in svc_df.columns:
+            df[f"{svc}_{col}"] = svc_df[col].to_numpy()
+
+    res = robust_scorer(df, inject_time=case.inject_time)
+    ranked_services: list[str] = []
+    seen: set[str] = set()
+    for metric_name in res.get("ranks", []):
+        if "_" not in metric_name:
+            continue
+        svc = metric_name.split("_", 1)[0]
+        if svc in case.metrics_by_service and svc not in seen:
+            seen.add(svc)
+            ranked_services.append(svc)
+
+    # Services with no ranked metric go last in deterministic order
+    for svc in case.services:
+        if svc not in seen:
+            ranked_services.append(svc)
+    return ranked_services
 
 
 def compute_type_iqr_floors(cases: list[CaseData]) -> tuple[dict[str, float], list[str]]:
@@ -89,8 +117,10 @@ def compute_type_iqr_floors(cases: list[CaseData]) -> tuple[dict[str, float], li
     return floors, fallback_types
 
 
-def n_sigma_typefloor(case: CaseData, type_floors: dict[str, float]) -> list[str]:
-    """Rank services using scale = max(IQR, floor[metric_type])."""
+def n_sigma_typefloor(
+    case: CaseData, type_floors: dict[str, float], floor_scale: float = 1.0
+) -> list[str]:
+    """Rank services using scale = max(IQR, floor_scale * floor[metric_type])."""
     pre_mask, post_mask = _pre_post_split(case)
     scores: dict[str, float] = {}
     for svc in case.services:
@@ -99,7 +129,7 @@ def n_sigma_typefloor(case: CaseData, type_floors: dict[str, float]) -> list[str
         pre, post = vals[pre_mask], vals[post_mask]
         med = np.nanmedian(pre, axis=0)
         iqr = np.nanpercentile(pre, 75, axis=0) - np.nanpercentile(pre, 25, axis=0)
-        floors = np.array([type_floors[m] for m in df.columns], dtype=float)
+        floors = np.array([type_floors[m] * floor_scale for m in df.columns], dtype=float)
         scale = np.maximum(iqr, floors)
         z_post = np.abs((post - med) / scale)
         max_dev = float(np.nanmax(z_post)) if z_post.size > 0 else 0.0

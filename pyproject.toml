@@ -11,6 +11,8 @@ dependencies = [
     "numpy",
     "pandas",
     "pyarrow",
+    "scikit-learn",
+    "fse-baro @ git+https://github.com/phamquiluan/baro.git@e35f4ec",
 ]
 
 [tool.pytest.ini_options]
